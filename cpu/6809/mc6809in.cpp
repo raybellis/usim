@@ -805,16 +805,35 @@ void mc6809::eorb()
 void mc6809::exg()
 {
 	insn = "EXG";
-	Byte w = fetch_operand();
-	int r1 = (w & 0xf0) >> 4;
-	int r2 = (w & 0x0f) >> 0;
+	Byte post = fetch_operand();
+	int r1 = (post & 0xf0) >> 4;
+	int r2 = (post & 0x0f) >> 0;
 
-	if (r1 <= 5 && r2 <= 5) {
-		std::swap(wordrefreg(r2), wordrefreg(r1));
-	} else if (r1 >= 8 && r1 <= 11 && r2 >= 8 && r2 <= 11) {
-		std::swap(byterefreg(r2), byterefreg(r1));
+	// Bit 3 of each 4-bit selector is the size: clear = 16-bit, set = 8-bit.
+	bool w1 = (r1 & 0x08) == 0;
+	bool w2 = (r2 & 0x08) == 0;
+
+	if (w1 && w2) {
+		std::swap(wordrefreg(r1), wordrefreg(r2));
+	} else if (!w1 && !w2) {
+		std::swap(byterefreg(r1), byterefreg(r2));
 	} else {
-		invalid("invalid EXG operand");
+		// Mismatched-size EXG: the 8-bit operand is widened to 16-bit
+		// with $FF in the high byte before the swap; the 16-bit operand
+		// is truncated to its low byte when written back to the 8-bit
+		// side.
+		Word v1 = w1 ? wordrefreg(r1) : (Word)(0xff00 | byterefreg(r1));
+		Word v2 = w2 ? wordrefreg(r2) : (Word)(0xff00 | byterefreg(r2));
+		if (w1) {
+			wordrefreg(r1) = v2;
+		} else {
+			byterefreg(r1) = (Byte)(v2 & 0xff);
+		}
+		if (w2) {
+			wordrefreg(r2) = v1;
+		} else {
+			byterefreg(r2) = (Byte)(v1 & 0xff);
+		}
 	}
 
 	cycles += 6;
@@ -1237,16 +1256,24 @@ void mc6809::sync()
 void mc6809::tfr()
 {
 	insn = "TFR";
-	Byte	w = fetch_operand();
-	int r1 = (w & 0xf0) >> 4;
-	int r2 = (w & 0x0f) >> 0;
+	Byte	post = fetch_operand();
+	int r1 = (post & 0xf0) >> 4;
+	int r2 = (post & 0x0f) >> 0;
 
-	if (r1 <= 5 && r2 <= 5) {
+	// Bit 3 of each 4-bit selector is the size: clear = 16-bit, set = 8-bit.
+	bool w1 = (r1 & 0x08) == 0;
+	bool w2 = (r2 & 0x08) == 0;
+
+	if (w1 && w2) {
 		wordrefreg(r2) = wordrefreg(r1);
-	} else if (r1 >= 8 && r1 <= 11 && r2 >= 8 && r2 <= 11) {
+	} else if (!w1 && !w2) {
 		byterefreg(r2) = byterefreg(r1);
+	} else if (w1 && !w2) {
+		// 16 -> 8: low byte of the source.
+		byterefreg(r2) = (Byte)(wordrefreg(r1) & 0xff);
 	} else {
-		invalid("invalid TFR operand");
+		// 8 -> 16: source byte in low byte, $FF in high byte.
+		wordrefreg(r2) = 0xff00 | byterefreg(r1);
 	}
 
 	cycles += 4;
