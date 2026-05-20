@@ -56,11 +56,25 @@ Byte& hd6309::byterefreg(int r)
 	return mc6809::byterefreg(r);
 }
 
-// TFR/EXG postbyte size classification: the high bit of each 4-bit code
+// TFR/EXG postbyte size classification: bit 3 of each 4-bit code
 // distinguishes 16-bit registers (bit clear) from 8-bit (bit set).
 static inline bool is_word_code(int r)
 {
 	return (r & 0x08) == 0;
+}
+
+// Byte position of each 8-bit register within the virtual 16-bit slot
+// used by mismatched-size TFR/EXG. A, DP and E live in the high byte;
+// B, CC and F live in the low byte. The "0" codes ($C/$D) discard
+// writes and the position is irrelevant.
+static inline bool is_high_byte_reg(int code)
+{
+	switch (code) {
+		case  8: return true;	// A
+		case 11: return true;	// DP
+		case 14: return true;	// E
+	}
+	return false;			// B, CC, F (and the don't-care zeroes)
 }
 
 void hd6309::tfr()
@@ -78,11 +92,18 @@ void hd6309::tfr()
 	} else if (!w1 && !w2) {
 		byterefreg(r2) = byterefreg(r1);
 	} else if (w1 && !w2) {
-		// 16 -> 8: low byte of source
-		byterefreg(r2) = (Byte)(wordrefreg(r1) & 0xff);
+		// 16 -> 8: destination takes the byte from its own native
+		// position within the 16-bit source (A/DP/E = high byte,
+		// B/CC/F = low byte).
+		Word src = wordrefreg(r1);
+		byterefreg(r2) = is_high_byte_reg(r2)
+			? (Byte)(src >> 8)
+			: (Byte)(src & 0xff);
 	} else {
-		// 8 -> 16: high byte filled with $FF (per HD6309 datasheet)
-		wordrefreg(r2) = 0xff00 | byterefreg(r1);
+		// 8 -> 16: source byte is duplicated into both halves of the
+		// 16-bit destination.
+		Byte src = byterefreg(r1);
+		wordrefreg(r2) = ((Word)src << 8) | src;
 	}
 
 	cycles += 4;
@@ -103,21 +124,19 @@ void hd6309::exg()
 	} else if (!w1 && !w2) {
 		std::swap(byterefreg(r1), byterefreg(r2));
 	} else {
-		// Mismatched-size EXG. Snapshot both operands as 16-bit values
-		// (extending 8-bit ones per the TFR 8->16 rule) before writing,
-		// then write each side back per its native size.
-		Word v1 = w1 ? wordrefreg(r1) : (Word)(0xff00 | byterefreg(r1));
-		Word v2 = w2 ? wordrefreg(r2) : (Word)(0xff00 | byterefreg(r2));
-		if (w1) {
-			wordrefreg(r1) = v2;
-		} else {
-			byterefreg(r1) = (Byte)(v2 & 0xff);
-		}
-		if (w2) {
-			wordrefreg(r2) = v1;
-		} else {
-			byterefreg(r2) = (Byte)(v1 & 0xff);
-		}
+		// Mismatched-size EXG. Snapshot both sides, then write each
+		// back using the same rules as the mismatched TFR: the 16-bit
+		// side receives the byte duplicated into both halves; the
+		// 8-bit side receives the byte from its own native position
+		// within the 16-bit value.
+		int wcode = w1 ? r1 : r2;
+		int bcode = w1 ? r2 : r1;
+		Word wval = wordrefreg(wcode);
+		Byte bval = byterefreg(bcode);
+		wordrefreg(wcode) = ((Word)bval << 8) | bval;
+		byterefreg(bcode) = is_high_byte_reg(bcode)
+			? (Byte)(wval >> 8)
+			: (Byte)(wval & 0xff);
 	}
 
 	cycles += 8;

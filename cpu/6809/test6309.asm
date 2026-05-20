@@ -334,18 +334,44 @@ test_tfr_zero
 		lbne	fail
 
 ;----------------------------------------------------------------------
-; TFR with size mismatch (8 -> 16 fills high byte with $FF;
-; 16 -> 8 takes low byte)
+; TFR with size mismatch (HD6309 documented behavior).
+;
+;   8 -> 16: source byte is duplicated into both halves of the 16-bit
+;            destination.
+;
+;   16 -> 8: 8-bit destination takes the byte from its own native
+;            position within the 16-bit source. A, DP and E sit in the
+;            high byte; B, CC and F sit in the low byte.
 ;----------------------------------------------------------------------
 test_tfr_mismatch
 		lda	#$5a
-		tfr	a,x
-		cmpx	#$ff5a
+		tfr	a,x			; X <- $5A5A (duplicated)
+		cmpx	#$5a5a
 		lbne	fail
 
 		ldx	#$1234
-		tfr	x,a
-		cmpa	#$34
+		tfr	x,a			; A is a high-byte reg -> A=$12
+		cmpa	#$12
+		lbne	fail
+
+		ldx	#$1234
+		tfr	x,b			; B is a low-byte reg -> B=$34
+		cmpb	#$34
+		lbne	fail
+
+		ldx	#$1234
+		clra
+		tfr	a,dp			; clear DP first
+		tfr	x,dp			; DP is a high-byte reg -> DP=$12
+		tfr	dp,b			; round-trip: B = DP = $12
+		cmpb	#$12
+		lbne	fail
+		clra
+		tfr	a,dp			; restore DP=0
+
+		ldb	#$a5
+		tfr	b,y			; Y <- $A5A5 (duplicated)
+		cmpy	#$a5a5
 		lbne	fail
 
 ;----------------------------------------------------------------------
