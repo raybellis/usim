@@ -650,15 +650,15 @@ void hd6309::rform_promote_write(int code, Word value)
 // The base decoder classifies $1030-$1037 as inherent mode (the same
 // nibble pattern PSHSW etc. use), so fetch_operand() would route via
 // fetch_effective_address() and trap. We pull the postbyte directly
-// and stash it in `operand` so disasm can render it like TFR/EXG.
+// and stash it in `post` so disasm can render it like TFR/EXG.
 //----------------------------------------------------------------------------
 
 void hd6309::addr()
 {
 	insn = "ADDR";
-	operand = fetch();
-	int r0 = (operand & 0xf0) >> 4;
-	int r1 = operand & 0x0f;
+	post = fetch();
+	int r0 = (post & 0xf0) >> 4;
+	int r1 = post & 0x0f;
 	bool w0 = is_word_code(r0);
 	bool w1 = is_word_code(r1);
 	if (w0 && w1) {
@@ -677,9 +677,9 @@ void hd6309::addr()
 void hd6309::adcr()
 {
 	insn = "ADCR";
-	operand = fetch();
-	int r0 = (operand & 0xf0) >> 4;
-	int r1 = operand & 0x0f;
+	post = fetch();
+	int r0 = (post & 0xf0) >> 4;
+	int r1 = post & 0x0f;
 	bool w0 = is_word_code(r0);
 	bool w1 = is_word_code(r1);
 	if (w0 && w1) {
@@ -698,9 +698,9 @@ void hd6309::adcr()
 void hd6309::subr()
 {
 	insn = "SUBR";
-	operand = fetch();
-	int r0 = (operand & 0xf0) >> 4;
-	int r1 = operand & 0x0f;
+	post = fetch();
+	int r0 = (post & 0xf0) >> 4;
+	int r1 = post & 0x0f;
 	bool w0 = is_word_code(r0);
 	bool w1 = is_word_code(r1);
 	if (w0 && w1) {
@@ -719,9 +719,9 @@ void hd6309::subr()
 void hd6309::sbcr()
 {
 	insn = "SBCR";
-	operand = fetch();
-	int r0 = (operand & 0xf0) >> 4;
-	int r1 = operand & 0x0f;
+	post = fetch();
+	int r0 = (post & 0xf0) >> 4;
+	int r1 = post & 0x0f;
 	bool w0 = is_word_code(r0);
 	bool w1 = is_word_code(r1);
 	if (w0 && w1) {
@@ -740,9 +740,9 @@ void hd6309::sbcr()
 void hd6309::andr()
 {
 	insn = "ANDR";
-	operand = fetch();
-	int r0 = (operand & 0xf0) >> 4;
-	int r1 = operand & 0x0f;
+	post = fetch();
+	int r0 = (post & 0xf0) >> 4;
+	int r1 = post & 0x0f;
 	bool w0 = is_word_code(r0);
 	bool w1 = is_word_code(r1);
 	if (w0 && w1) {
@@ -761,9 +761,9 @@ void hd6309::andr()
 void hd6309::orr()
 {
 	insn = "ORR";
-	operand = fetch();
-	int r0 = (operand & 0xf0) >> 4;
-	int r1 = operand & 0x0f;
+	post = fetch();
+	int r0 = (post & 0xf0) >> 4;
+	int r1 = post & 0x0f;
 	bool w0 = is_word_code(r0);
 	bool w1 = is_word_code(r1);
 	if (w0 && w1) {
@@ -782,9 +782,9 @@ void hd6309::orr()
 void hd6309::eorr()
 {
 	insn = "EORR";
-	operand = fetch();
-	int r0 = (operand & 0xf0) >> 4;
-	int r1 = operand & 0x0f;
+	post = fetch();
+	int r0 = (post & 0xf0) >> 4;
+	int r1 = post & 0x0f;
 	bool w0 = is_word_code(r0);
 	bool w1 = is_word_code(r1);
 	if (w0 && w1) {
@@ -803,9 +803,9 @@ void hd6309::eorr()
 void hd6309::cmpr()
 {
 	insn = "CMPR";
-	operand = fetch();
-	int r0 = (operand & 0xf0) >> 4;
-	int r1 = operand & 0x0f;
+	post = fetch();
+	int r0 = (post & 0xf0) >> 4;
+	int r1 = post & 0x0f;
 	bool w0 = is_word_code(r0);
 	bool w1 = is_word_code(r1);
 	if (w0 && w1) {
@@ -1761,16 +1761,15 @@ std::string hd6309::disasm_operand()
 		return disasm_fmt("#$%08X", operand32);
 
 	// Inter-register ALU ops: postbyte names two registers, same
-	// encoding as TFR/EXG. Postbyte is stashed in operand by the
-	// instruction method.
+	// encoding as TFR/EXG.
 	case 0x1030: case 0x1031: case 0x1032: case 0x1033:
 	case 0x1034: case 0x1035: case 0x1036: case 0x1037: {
 		static const char* regnames[] = {
 			"D",  "X",  "Y",  "U",  "S",  "PC", "W", "V",
 			"A",  "B",  "CC", "DP", "0",  "0",  "E", "F",
 		};
-		int r0 = (operand >> 4) & 0x0f;
-		int r1 = operand & 0x0f;
+		int r0 = (post >> 4) & 0x0f;
+		int r1 = post & 0x0f;
 		return disasm_fmt("%s,%s", regnames[r0], regnames[r1]);
 	}
 	}
