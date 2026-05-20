@@ -12,6 +12,8 @@
 
 hd6309::hd6309()
 {
+	// V is initialized once at power-on and preserved across reset
+	v = 0xffff;
 }
 
 hd6309::~hd6309()
@@ -21,7 +23,6 @@ hd6309::~hd6309()
 void hd6309::reset()
 {
 	w = 0;
-	v = 0;
 	md.value = 0;	// emulation mode after reset; no traps pending
 
 	mc6809::reset();
