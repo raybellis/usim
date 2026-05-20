@@ -387,6 +387,144 @@ test_exg_new
 		lbne	fail
 
 ;----------------------------------------------------------------------
+; Inter-register ALU ops (R-form): ADDR/ADCR/SUBR/SBCR/
+; ANDR/ORR/EORR/CMPR. Postbyte format is R0,R1 with R1 := R1 OP R0.
+;----------------------------------------------------------------------
+test_addr
+		lda	#$01
+		ldb	#$02
+		addr	a,b			; B = B + A = $03
+		cmpb	#$03
+		lbne	fail
+
+		ldd	#$1234
+		ldx	#$1111
+		addr	d,x			; X = X + D = $2345
+		cmpx	#$2345
+		lbne	fail
+
+test_adcr
+		andcc	#$fe			; C=0
+		lda	#$10
+		ldb	#$20
+		adcr	a,b			; B = B + A + 0 = $30
+		cmpb	#$30
+		lbne	fail
+		orcc	#$01			; C=1
+		lda	#$10
+		ldb	#$20
+		adcr	a,b			; B = B + A + 1 = $31
+		cmpb	#$31
+		lbne	fail
+
+test_subr
+		ldd	#$1000
+		ldx	#$1234
+		subr	d,x			; X = X - D = $0234
+		cmpx	#$0234
+		lbne	fail
+
+		lda	#$30
+		ldb	#$50
+		subr	a,b			; B = B - A = $20
+		cmpb	#$20
+		lbne	fail
+
+test_sbcr
+		andcc	#$fe			; C=0
+		lda	#$10
+		ldb	#$50
+		sbcr	a,b			; B = B - A - 0 = $40
+		cmpb	#$40
+		lbne	fail
+		orcc	#$01			; C=1
+		lda	#$10
+		ldb	#$50
+		sbcr	a,b			; B = B - A - 1 = $3F
+		cmpb	#$3f
+		lbne	fail
+
+test_andr
+		lda	#$f0
+		ldb	#$3c
+		andr	a,b			; B = B & A = $30
+		cmpb	#$30
+		lbne	fail
+
+		ldd	#$ff00
+		ldx	#$1234
+		andr	d,x			; X = X & D = $1200
+		cmpx	#$1200
+		lbne	fail
+
+test_orr
+		lda	#$0f
+		ldb	#$30
+		orr	a,b			; B = B | A = $3F
+		cmpb	#$3f
+		lbne	fail
+
+		ldd	#$00ff
+		ldx	#$1200
+		orr	d,x			; X = X | D = $12FF
+		cmpx	#$12ff
+		lbne	fail
+
+test_eorr
+		lda	#$ff
+		ldb	#$0f
+		eorr	a,b			; B = B ^ A = $F0
+		cmpb	#$f0
+		lbne	fail
+
+		ldd	#$ffff
+		ldx	#$1234
+		eorr	d,x			; X = X ^ D = $EDCB
+		cmpx	#$edcb
+		lbne	fail
+
+test_cmpr
+		lda	#$42
+		ldb	#$42
+		cmpr	a,b			; B - A = 0 -> Z=1
+		lbne	fail			; expect equal
+		lda	#$10
+		ldb	#$20
+		cmpr	a,b			; B - A = $10, no zero, no carry
+		lbeq	fail			; expect not equal
+		lbcs	fail			; expect no borrow (B >= A)
+		; B should be unchanged
+		cmpb	#$20
+		lbne	fail
+
+		ldd	#$1234
+		ldx	#$1234
+		cmpr	d,x
+		lbne	fail
+		; X unchanged
+		cmpx	#$1234
+		lbne	fail
+
+;----------------------------------------------------------------------
+; R-form with mismatched sizes: per Atkinson, the 8-bit operand
+; auto-promotes to its 16-bit pair (A/B -> D, E/F -> W) and the
+; operation runs at word width. `ADDR A,X` therefore behaves as
+; `ADDR D,X` regardless of which half of D was named in the postbyte.
+;----------------------------------------------------------------------
+test_rform_mismatch
+		ldd	#$0010
+		ldx	#$1000
+		addr	a,x			; A promotes to D -> X = X + D
+		cmpx	#$1010
+		lbne	fail
+
+		ldd	#$0010
+		ldx	#$1000
+		addr	b,x			; B also promotes to D -> same result
+		cmpx	#$1010
+		lbne	fail
+
+;----------------------------------------------------------------------
 ; AIM / OIM / EIM / TIM (direct mode)
 ;----------------------------------------------------------------------
 test_aim_dir

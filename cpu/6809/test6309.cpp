@@ -17,7 +17,7 @@
 #include "hd6309.h"
 #include "memory.h"
 
-static constexpr Word success_addr = 0x0804;
+static constexpr Word success_addr = 0x0925;
 
 static constexpr size_t HISTORY = 16;
 

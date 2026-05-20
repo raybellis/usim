@@ -131,6 +131,33 @@ protected:	// signed multiply and divide
 	void			divd();
 	void			divq();
 
+protected:	// inter-register ALU ops (ADDR/ADCR/SUBR/SBCR/ANDR/ORR/EORR/CMPR).
+		// The postbyte names two registers (high nibble = R0,
+		// low nibble = R1) and the operation is R1 := R1 OP R0
+		// (CMPR sets flags without writing back).
+		//
+		// Mismatched-size pairs follow the Atkinson rule "default
+		// to using the identical sized register" — 8-bit operands
+		// are auto-promoted to their 16-bit pair (A/B -> D,
+		// E/F -> W) and the operation runs at word width; CC/DP
+		// have no documented pair and zero-extend.
+		//
+		// Each op has overloaded byte / word helpers; the flag
+		// logic duplicates mc6809's existing byte helpers since
+		// those helpers all fetch their operand from memory.
+	void			help_addr(Byte, Byte&), help_addr(Word, Word&);
+	void			help_adcr(Byte, Byte&), help_adcr(Word, Word&);
+	void			help_subr(Byte, Byte&), help_subr(Word, Word&);
+	void			help_sbcr(Byte, Byte&), help_sbcr(Word, Word&);
+	void			help_andr(Byte, Byte&), help_andr(Word, Word&);
+	void			help_orr (Byte, Byte&), help_orr (Word, Word&);
+	void			help_eorr(Byte, Byte&), help_eorr(Word, Word&);
+	void			help_cmpr(Byte, Byte),  help_cmpr(Word, Word);
+	Word			rform_promote_read(int code);
+	void			rform_promote_write(int code, Word value);
+	void			addr(), adcr(), subr(), sbcr();
+	void			andr(), orr(),  eorr(), cmpr();
+
 protected:	// block transfer (TFM r+,r+ / r-,r- / r+,r / r,r+)
 	void			tfm();
 

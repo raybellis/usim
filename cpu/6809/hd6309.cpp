@@ -246,6 +246,16 @@ void hd6309::execute_instruction()
 		case 0x103a: pshuw(); break;
 		case 0x103b: puluw(); break;
 
+		// Inter-register ALU ops
+		case 0x1030: addr(); break;
+		case 0x1031: adcr(); break;
+		case 0x1032: subr(); break;
+		case 0x1033: sbcr(); break;
+		case 0x1034: andr(); break;
+		case 0x1035: orr();  break;
+		case 0x1036: eorr(); break;
+		case 0x1037: cmpr(); break;
+
 		// In-memory bit logic. The base class treats some of these
 		// opcodes (e.g. $0B, $62, $6B) as undocumented NMOS variants
 		// of DEC/COM/etc.; on the 6309 they are AIM/OIM/EIM/TIM and
@@ -409,6 +419,405 @@ void hd6309::cmpw()
 {
 	insn = "CMPW";
 	help_cmp(w);
+}
+
+//----------------------------------------------------------------------------
+// Inter-register (R-form) ALU helpers. The flag logic mirrors the
+// memory-form helpers in mc6809in.cpp but takes the second operand
+// directly so the operation can be applied between two registers.
+// 8-bit ADC/SBC/AND/OR/EOR forms exist on the 6809 already; the
+// 16-bit forms of those are 6309-only and live only here.
+//----------------------------------------------------------------------------
+
+void hd6309::help_addr(Byte src, Byte& dst)
+{
+	{
+		Byte t = (dst & 0x0f) + (src & 0x0f);
+		cc.h = btst(t, 4);
+	}
+	{
+		Byte t = (dst & 0x7f) + (src & 0x7f);
+		cc.v = btst(t, 7);
+	}
+	{
+		Word t = (Word)dst + src;
+		cc.c = btst(t, 8);
+		dst = (Byte)(t & 0xff);
+	}
+	cc.v ^= cc.c;
+	cc.n = btst(dst, 7);
+	cc.z = !dst;
+}
+
+void hd6309::help_addr(Word src, Word& dst)
+{
+	{
+		Word t = (dst & 0x7fff) + (src & 0x7fff);
+		cc.v = btst(t, 15);
+	}
+	{
+		DWord t = (DWord)dst + src;
+		cc.c = btst(t, 16);
+		dst = (Word)(t & 0xffff);
+	}
+	cc.v ^= cc.c;
+	cc.n = btst(dst, 15);
+	cc.z = !dst;
+}
+
+void hd6309::help_adcr(Byte src, Byte& dst)
+{
+	{
+		Byte t = (dst & 0x0f) + (src & 0x0f) + cc.c;
+		cc.h = btst(t, 4);
+	}
+	{
+		Byte t = (dst & 0x7f) + (src & 0x7f) + cc.c;
+		cc.v = btst(t, 7);
+	}
+	{
+		Word t = (Word)dst + src + cc.c;
+		cc.c = btst(t, 8);
+		dst = (Byte)(t & 0xff);
+	}
+	cc.v ^= cc.c;
+	cc.n = btst(dst, 7);
+	cc.z = !dst;
+}
+
+void hd6309::help_adcr(Word src, Word& dst)
+{
+	{
+		Word t = (dst & 0x7fff) + (src & 0x7fff) + cc.c;
+		cc.v = btst(t, 15);
+	}
+	{
+		DWord t = (DWord)dst + src + cc.c;
+		cc.c = btst(t, 16);
+		dst = (Word)(t & 0xffff);
+	}
+	cc.v ^= cc.c;
+	cc.n = btst(dst, 15);
+	cc.z = !dst;
+}
+
+void hd6309::help_subr(Byte src, Byte& dst)
+{
+	int t = dst - src;
+	cc.v = btst((Byte)(dst ^ src ^ t ^ (t >> 1)), 7);
+	cc.c = btst((Word)t, 8);
+	cc.n = btst((Byte)t, 7);
+	dst = (Byte)(t & 0xff);
+	cc.z = !dst;
+}
+
+void hd6309::help_subr(Word src, Word& dst)
+{
+	int t = dst - src;
+	cc.v = btst((DWord)(dst ^ src ^ t ^ (t >> 1)), 15);
+	cc.c = btst((DWord)t, 16);
+	cc.n = btst((DWord)t, 15);
+	dst = (Word)(t & 0xffff);
+	cc.z = !dst;
+}
+
+void hd6309::help_sbcr(Byte src, Byte& dst)
+{
+	int t = dst - src - cc.c;
+	cc.v = btst((Byte)(dst ^ src ^ t ^ (t >> 1)), 7);
+	cc.c = btst((Word)t, 8);
+	cc.n = btst((Byte)t, 7);
+	dst = (Byte)(t & 0xff);
+	cc.z = !dst;
+}
+
+void hd6309::help_sbcr(Word src, Word& dst)
+{
+	int t = dst - src - cc.c;
+	cc.v = btst((DWord)(dst ^ src ^ t ^ (t >> 1)), 15);
+	cc.c = btst((DWord)t, 16);
+	cc.n = btst((DWord)t, 15);
+	dst = (Word)(t & 0xffff);
+	cc.z = !dst;
+}
+
+void hd6309::help_andr(Byte src, Byte& dst)
+{
+	dst = dst & src;
+	cc.v = 0;
+	cc.n = btst(dst, 7);
+	cc.z = !dst;
+}
+
+void hd6309::help_andr(Word src, Word& dst)
+{
+	dst = dst & src;
+	cc.v = 0;
+	cc.n = btst(dst, 15);
+	cc.z = !dst;
+}
+
+void hd6309::help_orr(Byte src, Byte& dst)
+{
+	dst = dst | src;
+	cc.v = 0;
+	cc.n = btst(dst, 7);
+	cc.z = !dst;
+}
+
+void hd6309::help_orr(Word src, Word& dst)
+{
+	dst = dst | src;
+	cc.v = 0;
+	cc.n = btst(dst, 15);
+	cc.z = !dst;
+}
+
+void hd6309::help_eorr(Byte src, Byte& dst)
+{
+	dst = dst ^ src;
+	cc.v = 0;
+	cc.n = btst(dst, 7);
+	cc.z = !dst;
+}
+
+void hd6309::help_eorr(Word src, Word& dst)
+{
+	dst = dst ^ src;
+	cc.v = 0;
+	cc.n = btst(dst, 15);
+	cc.z = !dst;
+}
+
+void hd6309::help_cmpr(Byte src, Byte dst)
+{
+	int t = dst - src;
+	cc.v = btst((Byte)(dst ^ src ^ t ^ (t >> 1)), 7);
+	cc.c = btst((Word)t, 8);
+	cc.n = btst((Byte)t, 7);
+	cc.z = !(t & 0xff);
+}
+
+void hd6309::help_cmpr(Word src, Word dst)
+{
+	int t = dst - src;
+	cc.v = btst((DWord)(dst ^ src ^ t ^ (t >> 1)), 15);
+	cc.c = btst((DWord)t, 16);
+	cc.n = btst((DWord)t, 15);
+	cc.z = !(t & 0xffff);
+}
+
+// Auto-promotion for mismatched-size R-form operands (Atkinson:
+// "default to using the identical sized register"). A and B map to D,
+// E and F map to W. CC and DP have no 16-bit pair on the 6309 and
+// produce undefined results per the documentation; we zero-extend so
+// the behavior is at least deterministic. The "0" register reads as
+// zero and writes are discarded.
+Word hd6309::rform_promote_read(int code)
+{
+	if (is_word_code(code)) {
+		return wordrefreg(code);
+	}
+	switch (code) {
+		case  8: case  9: return d;
+		case 14: case 15: return w;
+		case 12: case 13: return 0;
+	}
+	return (Word)byterefreg(code);
+}
+
+void hd6309::rform_promote_write(int code, Word value)
+{
+	if (is_word_code(code)) {
+		wordrefreg(code) = value;
+		return;
+	}
+	switch (code) {
+		case  8: case  9: d = value; return;
+		case 14: case 15: w = value; return;
+		case 12: case 13: return;
+	}
+	byterefreg(code) = (Byte)(value & 0xff);
+}
+
+//----------------------------------------------------------------------------
+// R-form instruction methods. Each parses the postbyte, classifies
+// each operand register by size, and dispatches to the matching
+// helper overload. Mismatched-size pairs auto-promote 8-bit operands
+// to their 16-bit pair and run the word-width helper; CMPR omits the
+// final writeback.
+//
+// The base decoder classifies $1030-$1037 as inherent mode (the same
+// nibble pattern PSHSW etc. use), so fetch_operand() would route via
+// fetch_effective_address() and trap. We pull the postbyte directly
+// and stash it in `operand` so disasm can render it like TFR/EXG.
+//----------------------------------------------------------------------------
+
+void hd6309::addr()
+{
+	insn = "ADDR";
+	operand = fetch();
+	int r0 = (operand & 0xf0) >> 4;
+	int r1 = operand & 0x0f;
+	bool w0 = is_word_code(r0);
+	bool w1 = is_word_code(r1);
+	if (w0 && w1) {
+		help_addr(wordrefreg(r0), wordrefreg(r1));
+	} else if (!w0 && !w1) {
+		help_addr(byterefreg(r0), byterefreg(r1));
+	} else {
+		Word src = rform_promote_read(r0);
+		Word dst = rform_promote_read(r1);
+		help_addr(src, dst);
+		rform_promote_write(r1, dst);
+	}
+	cycles += 4;
+}
+
+void hd6309::adcr()
+{
+	insn = "ADCR";
+	operand = fetch();
+	int r0 = (operand & 0xf0) >> 4;
+	int r1 = operand & 0x0f;
+	bool w0 = is_word_code(r0);
+	bool w1 = is_word_code(r1);
+	if (w0 && w1) {
+		help_adcr(wordrefreg(r0), wordrefreg(r1));
+	} else if (!w0 && !w1) {
+		help_adcr(byterefreg(r0), byterefreg(r1));
+	} else {
+		Word src = rform_promote_read(r0);
+		Word dst = rform_promote_read(r1);
+		help_adcr(src, dst);
+		rform_promote_write(r1, dst);
+	}
+	cycles += 4;
+}
+
+void hd6309::subr()
+{
+	insn = "SUBR";
+	operand = fetch();
+	int r0 = (operand & 0xf0) >> 4;
+	int r1 = operand & 0x0f;
+	bool w0 = is_word_code(r0);
+	bool w1 = is_word_code(r1);
+	if (w0 && w1) {
+		help_subr(wordrefreg(r0), wordrefreg(r1));
+	} else if (!w0 && !w1) {
+		help_subr(byterefreg(r0), byterefreg(r1));
+	} else {
+		Word src = rform_promote_read(r0);
+		Word dst = rform_promote_read(r1);
+		help_subr(src, dst);
+		rform_promote_write(r1, dst);
+	}
+	cycles += 4;
+}
+
+void hd6309::sbcr()
+{
+	insn = "SBCR";
+	operand = fetch();
+	int r0 = (operand & 0xf0) >> 4;
+	int r1 = operand & 0x0f;
+	bool w0 = is_word_code(r0);
+	bool w1 = is_word_code(r1);
+	if (w0 && w1) {
+		help_sbcr(wordrefreg(r0), wordrefreg(r1));
+	} else if (!w0 && !w1) {
+		help_sbcr(byterefreg(r0), byterefreg(r1));
+	} else {
+		Word src = rform_promote_read(r0);
+		Word dst = rform_promote_read(r1);
+		help_sbcr(src, dst);
+		rform_promote_write(r1, dst);
+	}
+	cycles += 4;
+}
+
+void hd6309::andr()
+{
+	insn = "ANDR";
+	operand = fetch();
+	int r0 = (operand & 0xf0) >> 4;
+	int r1 = operand & 0x0f;
+	bool w0 = is_word_code(r0);
+	bool w1 = is_word_code(r1);
+	if (w0 && w1) {
+		help_andr(wordrefreg(r0), wordrefreg(r1));
+	} else if (!w0 && !w1) {
+		help_andr(byterefreg(r0), byterefreg(r1));
+	} else {
+		Word src = rform_promote_read(r0);
+		Word dst = rform_promote_read(r1);
+		help_andr(src, dst);
+		rform_promote_write(r1, dst);
+	}
+	cycles += 4;
+}
+
+void hd6309::orr()
+{
+	insn = "ORR";
+	operand = fetch();
+	int r0 = (operand & 0xf0) >> 4;
+	int r1 = operand & 0x0f;
+	bool w0 = is_word_code(r0);
+	bool w1 = is_word_code(r1);
+	if (w0 && w1) {
+		help_orr(wordrefreg(r0), wordrefreg(r1));
+	} else if (!w0 && !w1) {
+		help_orr(byterefreg(r0), byterefreg(r1));
+	} else {
+		Word src = rform_promote_read(r0);
+		Word dst = rform_promote_read(r1);
+		help_orr(src, dst);
+		rform_promote_write(r1, dst);
+	}
+	cycles += 4;
+}
+
+void hd6309::eorr()
+{
+	insn = "EORR";
+	operand = fetch();
+	int r0 = (operand & 0xf0) >> 4;
+	int r1 = operand & 0x0f;
+	bool w0 = is_word_code(r0);
+	bool w1 = is_word_code(r1);
+	if (w0 && w1) {
+		help_eorr(wordrefreg(r0), wordrefreg(r1));
+	} else if (!w0 && !w1) {
+		help_eorr(byterefreg(r0), byterefreg(r1));
+	} else {
+		Word src = rform_promote_read(r0);
+		Word dst = rform_promote_read(r1);
+		help_eorr(src, dst);
+		rform_promote_write(r1, dst);
+	}
+	cycles += 4;
+}
+
+void hd6309::cmpr()
+{
+	insn = "CMPR";
+	operand = fetch();
+	int r0 = (operand & 0xf0) >> 4;
+	int r1 = operand & 0x0f;
+	bool w0 = is_word_code(r0);
+	bool w1 = is_word_code(r1);
+	if (w0 && w1) {
+		help_cmpr(wordrefreg(r0), wordrefreg(r1));
+	} else if (!w0 && !w1) {
+		help_cmpr(byterefreg(r0), byterefreg(r1));
+	} else {
+		Word src = rform_promote_read(r0);
+		Word dst = rform_promote_read(r1);
+		help_cmpr(src, dst);
+	}
+	cycles += 4;
 }
 
 //----------------------------------------------------------------------------
@@ -1350,6 +1759,20 @@ std::string hd6309::disasm_operand()
 	// LDQ #imm: 32-bit immediate retained in operand32.
 	case 0x00cd:
 		return disasm_fmt("#$%08X", operand32);
+
+	// Inter-register ALU ops: postbyte names two registers, same
+	// encoding as TFR/EXG. Postbyte is stashed in operand by the
+	// instruction method.
+	case 0x1030: case 0x1031: case 0x1032: case 0x1033:
+	case 0x1034: case 0x1035: case 0x1036: case 0x1037: {
+		static const char* regnames[] = {
+			"D",  "X",  "Y",  "U",  "S",  "PC", "W", "V",
+			"A",  "B",  "CC", "DP", "0",  "0",  "E", "F",
+		};
+		int r0 = (operand >> 4) & 0x0f;
+		int r1 = operand & 0x0f;
+		return disasm_fmt("%s,%s", regnames[r0], regnames[r1]);
+	}
 	}
 
 	return mc6809::disasm_operand();
