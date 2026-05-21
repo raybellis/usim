@@ -440,6 +440,161 @@ void hd6309::apply_cycle_corrections(unsigned cycles_before)
 			target_native = 5;
 			break;
 
+		// LDE / STE (E is the high half of W; 8-bit ops):
+		// imm=3/3, dir=5/4, ext=6/5; indexed variable.
+		// LDE has immediate; STE doesn't.
+		case 0x1186:		// LDE imm
+			target_emul = 3;
+			target_native = 3;
+			break;
+		case 0x1196:		// LDE dir
+		case 0x1197:		// STE dir
+			target_emul = 5;
+			target_native = 4;
+			break;
+		case 0x11b6:		// LDE ext
+		case 0x11b7:		// STE ext
+			target_emul = 6;
+			target_native = 5;
+			break;
+
+		// LDF / STF: same pattern as LDE/STE
+		case 0x11c6:		// LDF imm
+			target_emul = 3;
+			target_native = 3;
+			break;
+		case 0x11d6:		// LDF dir
+		case 0x11d7:		// STF dir
+			target_emul = 5;
+			target_native = 4;
+			break;
+		case 0x11f6:		// LDF ext
+		case 0x11f7:		// STF ext
+			target_emul = 6;
+			target_native = 5;
+			break;
+
+		// LDW / STW: imm=4/4, dir=6/5, ext=7/6
+		case 0x1086:		// LDW imm
+			target_emul = 4;
+			target_native = 4;
+			break;
+		case 0x1096:		// LDW dir
+		case 0x1097:		// STW dir
+			target_emul = 6;
+			target_native = 5;
+			break;
+		case 0x10b6:		// LDW ext
+		case 0x10b7:		// STW ext
+			target_emul = 7;
+			target_native = 6;
+			break;
+
+		// LDQ / STQ: 32-bit. LDQ imm uses a 1-byte opcode ($CD)
+		// with no prefix; the rest use the $10 prefix. STQ has
+		// no immediate form.
+		// imm=5/5, dir=8/7, ext=9/8
+		case 0x00cd:		// LDQ imm
+			target_emul = 5;
+			target_native = 5;
+			break;
+		case 0x10dc:		// LDQ dir
+		case 0x10dd:		// STQ dir
+			target_emul = 8;
+			target_native = 7;
+			break;
+		case 0x10fc:		// LDQ ext
+		case 0x10fd:		// STQ ext
+			target_emul = 9;
+			target_native = 8;
+			break;
+
+		// ADDE / SUBE / CMPE (8-bit on E): same pattern as LDE
+		case 0x118b:		// ADDE imm
+		case 0x1180:		// SUBE imm
+		case 0x1181:		// CMPE imm
+			target_emul = 3;
+			target_native = 3;
+			break;
+		case 0x119b:		// ADDE dir
+		case 0x1190:		// SUBE dir
+		case 0x1191:		// CMPE dir
+			target_emul = 5;
+			target_native = 4;
+			break;
+		case 0x11bb:		// ADDE ext
+		case 0x11b0:		// SUBE ext
+		case 0x11b1:		// CMPE ext
+			target_emul = 6;
+			target_native = 5;
+			break;
+
+		// ADDF / SUBF / CMPF (8-bit on F): same pattern
+		case 0x11cb:		// ADDF imm
+		case 0x11c0:		// SUBF imm
+		case 0x11c1:		// CMPF imm
+			target_emul = 3;
+			target_native = 3;
+			break;
+		case 0x11db:		// ADDF dir
+		case 0x11d0:		// SUBF dir
+		case 0x11d1:		// CMPF dir
+			target_emul = 5;
+			target_native = 4;
+			break;
+		case 0x11fb:		// ADDF ext
+		case 0x11f0:		// SUBF ext
+		case 0x11f1:		// CMPF ext
+			target_emul = 6;
+			target_native = 5;
+			break;
+
+		// ADDW / SUBW / CMPW (16-bit on W):
+		// imm=5/4, dir=7/5, ext=8/6
+		case 0x108b:		// ADDW imm
+		case 0x1080:		// SUBW imm
+		case 0x1081:		// CMPW imm
+			target_emul = 5;
+			target_native = 4;
+			break;
+		case 0x109b:		// ADDW dir
+		case 0x1090:		// SUBW dir
+		case 0x1091:		// CMPW dir
+			target_emul = 7;
+			target_native = 5;
+			break;
+		case 0x10bb:		// ADDW ext
+		case 0x10b0:		// SUBW ext
+		case 0x10b1:		// CMPW ext
+			target_emul = 8;
+			target_native = 6;
+			break;
+
+		// Single-byte unary ops on D / W (3/2):
+		// $1040 NEGD, $1043 COMD, $1044 LSRD, $1046 RORD,
+		// $1047 ASRD, $1048 ASLD, $1049 ROLD, $104A DECD,
+		// $104C INCD, $104D TSTD, $104F CLRD
+		case 0x1040: case 0x1043: case 0x1044: case 0x1046:
+		case 0x1047: case 0x1048: case 0x1049: case 0x104a:
+		case 0x104c: case 0x104d: case 0x104f:
+		// $1053 COMW, $1054 LSRW, $1056 RORW, $1057 ASRW,
+		// $1058 ASLW, $1059 ROLW, $105A DECW, $105C INCW,
+		// $105D TSTW, $105F CLRW (no NEGW)
+		case 0x1053: case 0x1054: case 0x1056: case 0x1057:
+		case 0x1058: case 0x1059: case 0x105a: case 0x105c:
+		case 0x105d: case 0x105f:
+		// $1143 COME, $114A DECE, $114C INCE, $114D TSTE,
+		// $114F CLRE
+		case 0x1143: case 0x114a: case 0x114c: case 0x114d:
+		case 0x114f:
+		// $1153 COMF, $115A DECF, $115C INCF, $115D TSTF,
+		// $115F CLRF
+		case 0x1153: case 0x115a: case 0x115c: case 0x115d:
+		case 0x115f:
+			target_emul = 3;
+			target_native = 2;
+			break;
+
 		default:
 			return;
 	}
