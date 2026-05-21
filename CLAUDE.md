@@ -17,11 +17,13 @@ Compiles with C++20, `-Wall -Wextra -Werror`. There is no separate lint target; 
 make test       # run both CPU functional tests; exits 0 on PASS
 ```
 
-Two automated tests:
+Four automated tests:
 
 - **MOS 6502** (`cpu/65xx/test6502.cpp`): runs Klaus Dormann's 6502 functional test. Loads a flat 64KB binary, runs until PC traps on itself, checks for success address `0x3469`. Exercises every legal opcode including BCD arithmetic.
 
 - **MC6809** (`cpu/6809/test6809.cpp` + `cpu/6809/test6809.asm`): a custom MC6809 functional test suite. Assembled with `asm6809 -B`, loaded at `$0400`. Tests ALU, flags, shifts, EXG/TFR, PSHS/PULS, branches, BSR/JSR/RTS, RTI (E=0 and E=1 via SWI), SWI/SWI2/SWI3, MUL, DAA, SEX, ABX, LEA, and indexed addressing. Success address is `0x0986`.
+
+- **HD6309** (`cpu/6809/test6309.cpp` + `cpu/6809/test6309.asm`): a custom HD6309 functional test suite. Assembled with `asm6809 --6309 -B`, loaded at `$0400`. Covers the 6309-only additions on top of the 6809: E/F/W/Q load/store, ADD/SUB/CMP on E/F/W, INC/DEC/NEG/COM/TST/CLR on D/E/F/W, shifts and rotates on D/W, SEXW, PSHSW/PULSW, PSHUW/PULUW, TFR/EXG with the new register codes and mismatched-size operands, the R-form ALU ops (ADDR/ADCR/SUBR/SBCR/ANDR/ORR/EORR/CMPR), AIM/OIM/EIM/TIM, MULD/DIVD/DIVQ (including divide-by-zero through the $FFF0 trap vector), TFM, LDMD/BITMD. Success address is `0x0925`.
 
 - **R65C02** (`cpu/65xx/test65c02.cpp`): runs Klaus Dormann's 65C02 extended opcodes test against `r65c02`. Loads a flat 64KB binary (`tests/65C02_extended_opcodes_test.bin`); success address `0x24F1`. Exercises the CMOS-common additions plus the Rockwell RMB/SMB/BBR/BBS bit-manipulation ops.
 
@@ -58,7 +60,22 @@ Each CPU splits across three files (e.g., `cpu/6809/mc6809.h`, `cpu/6809/mc6809.
 
 **MC6809** (`cpu/6809/mc6809.*`) — full register set (A, B, D, X, Y, U, S, DP, CC, PC), all addressing modes, NMI/FIRQ/IRQ/SWI interrupts. Big-endian. Inherits `USimBE`. Internals are protected/virtual so derived 6309-style classes can extend dispatch and override the handful of instructions whose semantics differ.
 
-**Hitachi HD6309** (`cpu/6809/hd6309.*`) — superset of `mc6809`. Adds the E and F (8-bit) accumulators, W (E:F, 16-bit) and Q (D:W, 32-bit) accumulator views, V (16-bit scratch), and MD (mode/trap status register). After reset the CPU is in emulation mode (MD bit 0 = 0) and is identical to an MC6809 at the opcode level; native mode and the new instructions are layered on top in subsequent phases of the implementation.
+**Hitachi HD6309** (`cpu/6809/hd6309.*`) — superset of `mc6809`. Adds the E and F (8-bit) accumulators, W (E:F, 16-bit) and Q (D:W, 32-bit) accumulator views, V (16-bit scratch, initialized to `$FFFF` at power-on and preserved across reset), and MD (mode/trap status register). The full 6309 instruction set is implemented:
+
+- 8-bit ALU and unary ops on E/F; 16-bit ALU and unary ops on D/W
+- 16-bit shifts and rotates on D and W; SEXW
+- PSHSW/PULSW, PSHUW/PULUW
+- LDQ/STQ (32-bit), MULD, DIVD, DIVQ
+- TFM (4 interruptible block-transfer variants)
+- AIM/OIM/EIM/TIM in-memory bit logic
+- BAND/BIAND/BOR/BIOR/BEOR/BIEOR/LDBT/STBT
+- TFR/EXG with the new register codes; mismatched-size operands follow the documented Hitachi byte-duplicate / byte-position rule (A/DP/E live in the high byte; B/CC/F in the low byte)
+- Inter-register R-form ALU ops (ADDR/ADCR/SUBR/SBCR/ANDR/ORR/EORR/CMPR); mismatched-size operands auto-promote 8-bit registers to their 16-bit pair (A/B→D, E/F→W) per Atkinson
+- Native-mode (MD.nm = 1) interrupt stack frames pushing E and F; FIRQ uses the entire frame when MD.fm = 1
+- Illegal-opcode and divide-by-zero traps through the `$FFF0` vector; cause reported via MD.il / MD.dz, cleared by BITMD
+- LDMD / BITMD for mode/trap-status access
+
+After reset the CPU is in emulation mode (MD bit 0 = 0) and is opcode-compatible with an MC6809. Cycle counts reflect emulation-mode timings.
 
 **MOS 6502** (`cpu/65xx/mos6502.*`) — full register set (A, X, Y, S, P, PC), all addressing modes, NMI/IRQ/BRK. Little-endian. Inherits `USimLE`. Internals are protected/virtual so derived CMOS classes can extend dispatch and override the handful of instructions whose semantics differ.
 
