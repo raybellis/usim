@@ -149,6 +149,8 @@ void hd6309::exg()
 
 void hd6309::execute_instruction()
 {
+	unsigned cycles_before = cycles;
+
 	switch (ir) {
 		// LDE / LDF / LDW / LDQ
 		case 0x1186: case 0x1196: case 0x11a6: case 0x11b6:
@@ -295,6 +297,156 @@ void hd6309::execute_instruction()
 			mc6809::execute_instruction();
 			break;
 	}
+
+	apply_cycle_corrections(cycles_before);
+}
+
+//----------------------------------------------------------------------------
+// Cycle-count correction. After the dispatcher above has run (and the
+// base helpers have implicitly accumulated cycles via read/write/fetch
+// plus their own explicit cycles += N), override the count for opcodes
+// whose totals don't match the HD6309 spec.
+//
+// We use the per-opcode (emul, native) targets from Sock's cycle chart
+// at www.6809.org.uk. Where the spec is variable ("X+" for indexed
+// mode), this pass leaves the existing accounting alone — the variable
+// part is correct because fetch_effective_address already added it.
+//
+// Opcodes not listed here use whatever the dispatcher accumulated.
+//----------------------------------------------------------------------------
+
+void hd6309::apply_cycle_corrections(unsigned cycles_before)
+{
+	int target_emul = -1;
+	int target_native = -1;
+
+	switch (ir) {
+		// SEXW (single-byte $14): 4/4
+		case 0x0014:
+			target_emul = 4;
+			target_native = 4;
+			break;
+
+		// EXG: 8/5 (mc6809 emul is correct, native needs -3)
+		case 0x001e:
+			target_emul = 8;
+			target_native = 5;
+			break;
+
+		// TFR: 6/4 (mc6809 emul is correct, native needs -2)
+		case 0x001f:
+			target_emul = 6;
+			target_native = 4;
+			break;
+
+		// R-form ALU: 4/4 (same in both modes)
+		case 0x1030: case 0x1031: case 0x1032: case 0x1033:
+		case 0x1034: case 0x1035: case 0x1036: case 0x1037:
+			target_emul = 4;
+			target_native = 4;
+			break;
+
+		// PSHSW / PULSW / PSHUW / PULUW: 6/6
+		case 0x1038: case 0x1039: case 0x103a: case 0x103b:
+			target_emul = 6;
+			target_native = 6;
+			break;
+
+		// BITMD: 4/4
+		case 0x113c:
+			target_emul = 4;
+			target_native = 4;
+			break;
+
+		// LDMD: 5/5
+		case 0x113d:
+			target_emul = 5;
+			target_native = 5;
+			break;
+
+		// MULD (immediate / direct / extended; indexed left alone)
+		case 0x118f:
+			target_emul = 28;
+			target_native = 28;
+			break;
+		case 0x119f:
+			target_emul = 30;
+			target_native = 29;
+			break;
+		case 0x11bf:
+			target_emul = 31;
+			target_native = 30;
+			break;
+
+		// DIVD (immediate / direct / extended; indexed left alone)
+		case 0x118d:
+			target_emul = 25;
+			target_native = 25;
+			break;
+		case 0x119d:
+			target_emul = 27;
+			target_native = 26;
+			break;
+		case 0x11bd:
+			target_emul = 28;
+			target_native = 27;
+			break;
+
+		// DIVQ (immediate / direct / extended; indexed left alone)
+		case 0x118e:
+			target_emul = 34;
+			target_native = 34;
+			break;
+		case 0x119e:
+			target_emul = 36;
+			target_native = 35;
+			break;
+		case 0x11be:
+			target_emul = 37;
+			target_native = 36;
+			break;
+
+		// BAND / BIAND / BOR / BIOR / BEOR / BIEOR / LDBT: 7/6
+		case 0x1130: case 0x1131: case 0x1132: case 0x1133:
+		case 0x1134: case 0x1135: case 0x1136:
+			target_emul = 7;
+			target_native = 6;
+			break;
+
+		// STBT: 8/7
+		case 0x1137:
+			target_emul = 8;
+			target_native = 7;
+			break;
+
+		// AIM / OIM / EIM (direct = 6/6, extended = 7/7; indexed
+		// variable, left alone)
+		case 0x0001: case 0x0002: case 0x0005:
+			target_emul = 6;
+			target_native = 6;
+			break;
+		case 0x0071: case 0x0072: case 0x0075:
+			target_emul = 7;
+			target_native = 7;
+			break;
+
+		// TIM (direct = 6/6, extended = 5/5; indexed variable)
+		case 0x000b:
+			target_emul = 6;
+			target_native = 6;
+			break;
+		case 0x007b:
+			target_emul = 5;
+			target_native = 5;
+			break;
+
+		default:
+			return;
+	}
+
+	int target = md.nm ? target_native : target_emul;
+	int actual = (int)(cycles - cycles_before);
+	cycles += (target - actual);
 }
 
 //----------------------------------------------------------------------------

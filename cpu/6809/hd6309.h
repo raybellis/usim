@@ -68,6 +68,16 @@ protected:	// dispatch overrides
 	virtual void		tfr() override;
 	virtual void		exg() override;
 
+protected:	// cycle-count correction. After dispatch we adjust `cycles`
+		// to match the HD6309 spec (per Sock's chart at
+		// www.6809.org.uk) for 6309-specific opcodes and for
+		// TFR/EXG (whose native-mode cycle counts differ from
+		// the inherited mc6809 emulation values). Variable
+		// indexed-mode "+X" counts are not overridden in this
+		// first pass — the existing accounting handles those
+		// reasonably for typical postbytes.
+	void			apply_cycle_corrections(unsigned cycles_before);
+
 protected:	// interrupt entry / exit (native mode adds E and F to the
 		// entire stack frame; FIRQ uses the entire frame when MD.fm
 		// is set)
